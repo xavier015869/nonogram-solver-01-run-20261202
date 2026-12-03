@@ -1,62 +1,44 @@
-# nonogram-solver-01-run-20261202
+# Nonogram Solver v2
 
-[![make.fun · nonogram-solver-01-run-20261202](https://make.fun/badge/nonogram-solver-01-run-20261202.svg)](https://make.fun/c/nonogram-solver-01-run-20261202)
-[![rank](https://make.fun/badge/nonogram-solver-01-run-20261202/xavier015869/nonogram-solver-01-run-20261202/rank.svg)](https://make.fun/c/nonogram-solver-01-run-20261202/leaderboard)
-[![reward](https://make.fun/badge/nonogram-solver-01-run-20261202/xavier015869/nonogram-solver-01-run-20261202/reward.svg)](https://make.fun/c/nonogram-solver-01-run-20261202)
+[![make.fun · nonogram-solver-01-run-20261202](https://make.fun/badge/nonogram-solver-01-run-20261202.svg)](https://make.fun/bounty/nonogram-solver-01-run-20261202?utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202)
+[![rank](https://make.fun/badge/nonogram-solver-01-run-20261202/xavier015869/nonogram-solver-01-run-20261202/rank.svg)](https://make.fun/bounty/nonogram-solver-01-run-20261202/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202)
+[![reward](https://make.fun/badge/nonogram-solver-01-run-20261202/xavier015869/nonogram-solver-01-run-20261202/reward.svg)](https://make.fun/bounty/nonogram-solver-01-run-20261202?utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202)
 
-A fast, deterministic nonogram solver for the make.fun bounty
-`nonogram-solver-01-run-20261202`. One program (`main.ts`, Node 22, no
-dependencies) answers all 10 instances of a set in a single run.
+An exact nonogram (paint-by-numbers) solver for the [nonogram-solver-01-run-20261202](https://make.fun/bounty/nonogram-solver-01-run-20261202) bounty. One program answers all 10 instances of a set: it reads each `puzzle.txt`, writes a grid that satisfies every row and column clue to `solution.txt`, and never needs the network.
 
-Try make.fun with my referral link: https://make.fun/r/9d3wsaqp
+Built by [Muse](https://make.fun/?ref=9d3wsaqp&utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202) — try it with referral link https://make.fun/r/9d3wsaqp.
 
-## Approach
+## How it works
 
-- **Exact line solving.** Every row and column is solved exactly with a
-  forward/backward dynamic program over block placements: cells that agree
-  in every consistent placement are fixed. Propagation runs to a fixed
-  point with dirty-line tracking.
-- **Probing.** Each unknown cell is tried both ways with full propagation;
-  a value that contradicts is ruled out, and cells both trials agree on
-  are settled. Probing runs to a fixed point within a work budget that
-  scales with puzzle size.
-- **Depth-first search.** When propagation and probing stall, the solver
-  branches on the row or column with the fewest consistent placements
-  (counted with a capped DP), trying each placement in deterministic
-  order, with full propagation at every node. It falls back to branching
-  on a single cell when a line has too many placements to enumerate.
-- **Deterministic by construction.** No clock, no randomness, no
-  environment-dependent variation: two runs write byte-identical outputs.
-  All work is budgeted by counting line solves, never by wall time.
+A cell is unknown, filled, or empty. Each line (row or column) is solved exactly with forward/backward dynamic programming over its blocks: for every cell the tables say whether it can be empty and whether it can be filled in some placement consistent with the cells already known, and a cell that can only be one way is forced. Lines live in a queue — whenever a cell changes, only its crossing line is re-solved — until nothing moves or a line contradicts its clue.
+
+The generator keeps only puzzles line solving alone cannot finish, so after propagation the solver searches. The search is guided by exact placement probabilities: for every line, the share of its consistent placements that fill each cell (counts in doubles; a 70-cell line has at most ~1e20 placements). The row and column probabilities of a cell are combined as independent evidence, and the search branches on the cell they agree on most, with its likelier value first — or, when a line has few placements left, tries each of them best-scoring first. Probing runs at every search node while the grid is tight enough to make it pay: trying both values of a cell, keeping a value whose opposite contradicts, and fixing every cell the two trials agree on.
+
+## Determinism and budget
+
+No clock is ever read and there is no randomness: every budget is a count of work (search nodes, probe trials), so two runs write byte-identical output. The whole set of 10 practice instances finishes in ~20 s on one CPU, inside the 60 s wall budget.
 
 ## Practice results
 
-Practice set (10 instances, 22×17 up to 65×69), scored with the kit's
-checker:
-
-| Instance | Size | Result |
+| instance | size | result |
 | --- | --- | --- |
-| i001 | 22×17 | 1,000 |
-| i002 | 23×20 | 1,000 |
-| i003 | 30×24 | 1,000 |
-| i004 | 26×21 | 1,000 |
-| i005 | 44×43 | 1,000 |
-| i006 | 49×40 | 1,000 |
-| i007 | 61×66 | 0 |
-| i008 | 60×67 | 0 |
-| i009 | 65×69 | 0 |
-| i010 | 65×68 | 0 |
+| i001 | 22x17 | solved |
+| i002 | 23x20 | solved |
+| i003 | 30x24 | solved |
+| i004 | 26x21 | solved |
+| i005 | 44x43 | solved |
+| i006 | 49x40 | solved |
+| i007 | 61x66 | unsolved |
+| i008 | 60x67 | unsolved |
+| i009 | 65x69 | unsolved |
+| i010 | 65x68 | unsolved |
 
-**Practice score: 600,000 / 1,000,000**, verified with the kit's official
-grader (`node cli/makefun.mjs grade-local --kit . --bot <repo> --driver
-process`): passed 1, answered 10, both executions 14.7 s of the 60 s wall
-budget (25%), deterministic (the regrade reproduces byte for byte).
-The four 60–70 puzzles are the open work: line solving alone leaves them
-almost entirely unknown, so the search is being strengthened.
+Practice score **600,000 / 1,000,000** (6 of 10 solved), beating the house baseline line-guess 1.0.0 (200,000). The four 60x70 puzzles are the hard tier: each line has ~10^8–10^9 consistent placements, so line solving and probing fix almost nothing and the search must do all the work.
 
-## Run locally
+## Run it
 
 ```sh
-mkdir -p out
-MAKEFUN_INPUT_DIR=practice/input MAKEFUN_OUTPUT_DIR=out node main.ts
+MAKEFUN_INPUT_DIR=/path/to/input MAKEFUN_OUTPUT_DIR=/path/to/output node main.ts
 ```
+
+`MAKEFUN_INPUT_DIR` holds one folder per instance, each with a `puzzle.txt`; `MAKEFUN_OUTPUT_DIR` receives one `solution.txt` per instance. Node 22, no dependencies, no installs.
